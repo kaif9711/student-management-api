@@ -12,6 +12,5 @@ public class CrudSpringCoreDemoApplication
 	{
 		SpringApplication.run(CrudSpringCoreDemoApplication.class,args);
 		System.out.println("hello");
-
 	}
 }

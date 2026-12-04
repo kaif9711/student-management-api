@@ -2,6 +2,10 @@ package com.example.crudSpringCoreDemo.controller;
 
 import java.util.List;
 
+import com.example.crudSpringCoreDemo.dto.CreateStudentRequestDto;
+import com.example.crudSpringCoreDemo.dto.CreateStudentResponseDto;
+import com.example.crudSpringCoreDemo.dto.UpdateStudentRequestDto;
+import com.example.crudSpringCoreDemo.dto.UpdateStudentResponseDto;
 import com.example.crudSpringCoreDemo.entity.Student;
 import com.example.crudSpringCoreDemo.service.StudentService;
 
@@ -10,13 +14,14 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
-import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+
+import jakarta.validation.Valid;
 
 @RestController
 @RequestMapping("api/student")
@@ -31,22 +36,22 @@ public class StudentController
     }
 
     @PostMapping("/create")
-    // ResponseEntity us usd to explicitly send what HTTP status code to send
+    // ResponseEntity us    usd to explicitly send what HTTP status code to send
     //createStudent method's @RequestBody with hekp of Jackson convert te Postman req into Student object(parameter)
-    public ResponseEntity<Student> createStudent(@RequestBody Student student)
+    public ResponseEntity<CreateStudentResponseDto> createStudent(@Valid @RequestBody CreateStudentRequestDto studentRequestDto)
     {
         // the object from StudentService.createstudent(student) into Studetn createStudent
-        Student createdStudent = studentService.createStudent(student);
+        CreateStudentResponseDto createdStudent = studentService.createStudent(studentRequestDto);
         //return 201 http status code when Student Created
         return new ResponseEntity<>(createdStudent, HttpStatus.CREATED);
     }
 
     @GetMapping("/get")
     // to get using id we specify id as paramater
-    public ResponseEntity<Student> getStudent(@RequestParam Long id)
+    public ResponseEntity<CreateStudentResponseDto> getStudent(@RequestParam Long id)
     {
         //object of studentService.getStudent(id); is saved in Student studentResp
-        Student studentResp = studentService.getStudent(id);
+        CreateStudentResponseDto studentResp = studentService.getStudent(id);
         // if null then return 404
         if (studentResp == null)
         {
@@ -59,10 +64,10 @@ public class StudentController
 
     @GetMapping("/getAll")
     // here we need to get all so no parameter, since multiple Student objects so we return them in a List
-    public ResponseEntity<List<Student>> getAllStudent()
+    public ResponseEntity<List<CreateStudentResponseDto>> getAllStudent()
     {
         // save the objects return from studentService.getAllStudent() in the List
-        List<Student> studentList = studentService.getAllStudent();
+        List<CreateStudentResponseDto> studentList = studentService.getAllStudent();
         //if list is empty return 404
         if (studentList.isEmpty())
         {
@@ -75,10 +80,10 @@ public class StudentController
 
     @PutMapping("/update")
     // here update by id require id paramater and update body so pass Student studentReq object as parameter
-    public ResponseEntity<Student> updateStudent(@RequestParam Long id, @RequestBody Student studentReq)
+    public ResponseEntity<UpdateStudentResponseDto> updateStudent(@RequestParam Long id, @RequestBody UpdateStudentRequestDto studentReq)
     {
         //object studentService.updateStudent(id,studentReq ) is stored in Student studentResp
-        Student studentResp = studentService.updateStudent(id, studentReq);
+        UpdateStudentResponseDto studentResp = studentService.updateStudent(id, studentReq);
         if (studentResp == null)
         {
             //return ResponseEntity.status(HttpStatus.NOT_FOUND).body(null);
@@ -93,7 +98,7 @@ public class StudentController
     public ResponseEntity<String> deleteStudent(@RequestParam Long id)
     {
         // delete student (True/False) saved in boolean isDeleted
-        Boolean isDeleted = studentService.deleteStudent(id);
+            Boolean isDeleted = studentService.deleteStudent(id);
         //if not deleted return 404
         if (!isDeleted)
         {
