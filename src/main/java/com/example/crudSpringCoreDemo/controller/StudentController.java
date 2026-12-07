@@ -14,6 +14,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -23,100 +24,108 @@ import org.springframework.web.bind.annotation.RestController;
 
 import jakarta.validation.Valid;
 
+// Marks this class as a REST controller.
+// Methods return data directly in the HTTP response body, usually as JSON.
 @RestController
+
+// All endpoints in this controller start with /api/student.
 @RequestMapping("api/student")
 public class StudentController
 {
 
+    // Service layer used by the controller to perform student-related operations.
     private StudentService studentService;
 
+    // Constructor injection: Spring provides the StudentService object.
     public StudentController(StudentService studentService)
     {
         this.studentService = studentService;
     }
 
-    @PostMapping("/create")
-    // ResponseEntity us    usd to explicitly send what HTTP status code to send
-    //createStudent method's @RequestBody with hekp of Jackson convert te Postman req into Student object(parameter)
+    // Handles POST requests to /api/student.
+    @PostMapping
+
+    // ResponseEntity is used to explicitly specify the HTTP status code and response body.
+    // @RequestBody uses Jackson to convert the incoming JSON request into a DTO object.
+    // @Valid triggers validation annotations defined in CreateStudentRequestDto.
     public ResponseEntity<CreateStudentResponseDto> createStudent(@Valid @RequestBody CreateStudentRequestDto studentRequestDto)
     {
-        // the object from StudentService.createstudent(student) into Studetn createStudent
+        // Pass the request DTO to the service to create and save the student.
+        // Store the service's response DTO in createdStudent.
         CreateStudentResponseDto createdStudent = studentService.createStudent(studentRequestDto);
-        //return 201 http status code when Student Created
+
+        // Return HTTP 201 CREATED along with the created student's response DTO.
         return new ResponseEntity<>(createdStudent, HttpStatus.CREATED);
     }
 
-    @GetMapping("/get")
-    // to get using id we specify id as paramater
-    public ResponseEntity<CreateStudentResponseDto> getStudent(@RequestParam Long id)
+    // Handles GET requests to /api/student/{id}.
+    @GetMapping("/{id}")
+
+    // @PathVariable takes the id value from the URL path.
+    public ResponseEntity<CreateStudentResponseDto> getStudent(@PathVariable Long id)
     {
-        //object of studentService.getStudent(id); is saved in Student studentResp
+        // Ask the service to find the student with the given ID and convert it to a response DTO.
         CreateStudentResponseDto studentResp = studentService.getStudent(id);
-        // if null then return 404
-        if (studentResp == null)
-        {
-            //return ResponseEntity.status(HttpStatus.NOT_FOUND).body(null);
-            return ResponseEntity.notFound().build();
-        }
-        // else return 200(and the Student object with code 200
+
+        // Return HTTP 200 OK along with the student's response DTO.
         return ResponseEntity.ok(studentResp);
     }
 
-    @GetMapping("/getAll")
-    // here we need to get all so no parameter, since multiple Student objects so we return them in a List
+    // Handles GET requests to /api/student.
+    @GetMapping
+
+    // No ID is required because this endpoint retrieves all students.
+    // A List is returned because multiple student response DTOs may be returned.
     public ResponseEntity<List<CreateStudentResponseDto>> getAllStudent()
     {
-        // save the objects return from studentService.getAllStudent() in the List
+        // Get the list of student response DTOs from the service.
         List<CreateStudentResponseDto> studentList = studentService.getAllStudent();
-        //if list is empty return 404
-        if (studentList.isEmpty())
-        {
-            //return ResponseEntity.status(HttpStatus.NOT_FOUND).body(null);
-            return ResponseEntity.notFound().build();
-        }
-        //else return List(Conaining student object) and 200
+
+        // Return HTTP 200 OK along with the list of students.
         return ResponseEntity.ok(studentList);
     }
 
-    @PutMapping("/update")
-    // here update by id require id paramater and update body so pass Student studentReq object as parameter
+    // Handles PUT requests to /api/student?id={id}.
+    @PutMapping
+
+    // @RequestParam gets the ID from the query string.
+    // @RequestBody converts the incoming JSON into an UpdateStudentRequestDto.
     public ResponseEntity<UpdateStudentResponseDto> updateStudent(@RequestParam Long id, @RequestBody UpdateStudentRequestDto studentReq)
     {
-        //object studentService.updateStudent(id,studentReq ) is stored in Student studentResp
+        // Pass the ID and update request DTO to the service.
+        // Store the updated student's response DTO in studentResp.
         UpdateStudentResponseDto studentResp = studentService.updateStudent(id, studentReq);
-        if (studentResp == null)
-        {
-            //return ResponseEntity.status(HttpStatus.NOT_FOUND).body(null);
-            return ResponseEntity.notFound().build();
-        }
-        //return updated Student object and 200
+
+        // Return HTTP 200 OK along with the updated student's response DTO.
         return ResponseEntity.ok(studentResp);
     }
 
-    @DeleteMapping("/delete")
-    // delete by id so id parameter, return type here will be string
+    // Handles DELETE requests to /api/student?id={id}.
+    @DeleteMapping
+
+    // The ID is received as a query parameter.
+    // This endpoint deletes the student with the specified ID.
     public ResponseEntity<String> deleteStudent(@RequestParam Long id)
     {
-        // delete student (True/False) saved in boolean isDeleted
-            Boolean isDeleted = studentService.deleteStudent(id);
-        //if not deleted return 404
-        if (!isDeleted)
-        {
-            return ResponseEntity.notFound().build();
-        }
-        //else return "Record Deleted"
-        return ResponseEntity.ok("Record Deleted");
+        // Ask the service to delete the student with the given ID.
+        studentService.deleteStudent(id);
+
+        // Return HTTP 204 NO CONTENT, indicating the request succeeded with no response body.
+        return ResponseEntity.noContent().build();
     }
 
-    @PatchMapping("/delete-soft") //this requires PATCH method
+    // Handles PATCH requests to /api/student/delete-soft.
+    // PATCH is used because this operation changes the student's deleted field.
+    @PatchMapping("/delete-soft")
+
+    // The ID is received as a query parameter.
     public ResponseEntity<String> deleteStudentSoftly(@RequestParam Long id)
     {
-        Boolean isDeleted = studentService.deleteStudentSoftly(id);
-        if(!isDeleted)
-        {
-            return ResponseEntity.notFound().build();
-        }
-        return ResponseEntity.ok("Record Deleted softly");
+        // Ask the service to soft-delete the student by updating its deleted field.
+        studentService.deleteStudentSoftly(id);
+
+        // Return HTTP 204 NO CONTENT, indicating the request succeeded with no response body.
+        return ResponseEntity.noContent().build();
     }
 
     //@PatchMapping ("/jwdjhb

@@ -10,177 +10,216 @@ import com.example.crudSpringCoreDemo.dto.CreateStudentResponseDto;
 import com.example.crudSpringCoreDemo.dto.UpdateStudentRequestDto;
 import com.example.crudSpringCoreDemo.dto.UpdateStudentResponseDto;
 import com.example.crudSpringCoreDemo.entity.Student;
+import com.example.crudSpringCoreDemo.exception.DuplicateResourceException;
+import com.example.crudSpringCoreDemo.exception.ResourceNotFoundException;
 import com.example.crudSpringCoreDemo.repository.StudentRepository;
 
 import org.springframework.stereotype.Service;
 
+// Marks this class as a Spring service component.
+// Spring detects it and makes it available for dependency injection.
 @Service
 public class StudentService
 {
+    // Repository used to perform database operations for Student entities.
     private StudentRepository studentRepository;
 
+    // Constructor injection: Spring provides the StudentRepository object.
     public StudentService(StudentRepository studentRepository)
     {
         this.studentRepository = studentRepository;
     }
 
-    //used ofr @PostMapping
+    // Creates a student using the data received in the request DTO.
     public CreateStudentResponseDto createStudent(CreateStudentRequestDto studentReqDto)
     {
+        // Convert the request DTO into a Student entity.
         Student student = mapToEntity(studentReqDto);
 
-        student.setCreatedAt(LocalDateTime.now());
-        student.setUpdatedAt(LocalDateTime.now());
+        // Check whether a student with this email already exists.
+        // If it does, throw a custom exception to prevent duplicate email records.
+        if(emailExists(student))
+        {
+            throw new DuplicateResourceException("Student with emailid" + student.getEmail() + " already exists");
+        }
 
+        // Save the Student entity to the database.
+        // The saved entity contains database-generated values, such as its ID.
         Student studentResp = studentRepository.save(student);
 
+        // Convert the saved entity into a response DTO and return it.
         return mapToDto(studentResp);
-
     }
 
-
-    //@GetMapping
-    //select*from student where id and delete = false
+    // Retrieves a student using their ID.
     public CreateStudentResponseDto getStudent(Long id)
     {
-        // calls studentRepository findById(id) method to find the id specific student
-        //optional used if id is present
-        Optional<Student> studentResp = studentRepository.findByIdAndDeletedIsFalse(id);
-        //if the id specific student is present , then get
-        if (studentResp.isPresent())
-        {
-            return mapToDto(studentResp.get());
-        }
-        //else return null
-        return null;
+        // Find the student by ID.
+        // If no student is found, throw ResourceNotFoundException.
+        Student studentResp = studentRepository
+                .findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Student with id " + id + " not found "));
+
+        // Convert the retrieved Student entity into a response DTO.
+        return mapToDto(studentResp);
     }
 
-
-    //select * from students where Delete = false;
+    // Retrieves all students whose deleted field is false.
     public List<CreateStudentResponseDto> getAllStudent() {
 
-        // find all the student whose delete = false
+        // Fetch all non-soft-deleted students from the database.
         List<Student> studentList =
                 studentRepository.findByDeletedIsFalse();
 
-        //create a new arraylist of responseDto to store the response of all students
+        // Create a list to store the response DTOs.
         List<CreateStudentResponseDto> responseList = new ArrayList<>();
 
-        //storing the response of all students in arraylist
+        // Go through each Student entity in the retrieved list.
         for (Student student : studentList) {
+            // Convert the current Student entity into a response DTO.
             CreateStudentResponseDto responseDto = mapToDto(student);
+
+            // Add the converted DTO to the response list.
             responseList.add(responseDto);
         }
 
+        // Return the list containing all student response DTOs.
         return responseList;
     }
 
-
-
-    //Update * from student where id and delete = false ( to update non-soft deleted student objects)
-    // tales two paramater id and Student StudentReq(since we need to update the Student Object)
+    // Updates an existing student, provided the student is not soft-deleted.
+    // Receives the student's ID and the fields to update in the request DTO.
     public UpdateStudentResponseDto updateStudent(Long id, UpdateStudentRequestDto StudentReq)
     {
-        // calls studentRepository findById(id) method to check if the id specific Student is present
-        Optional<Student> existingStudent = studentRepository.findByIdAndDeletedIsFalse(id);
-        //if empty , return null
-        if (existingStudent.isEmpty())
-        {
-            return null;
-        }
-        // else, edit/set new Id specific Student Object records
-        Student studentToSave = existingStudent.get();
+        // Find the student by ID, excluding soft-deleted students.
+        // If no matching student is found, throw ResourceNotFoundException.
+        Student existingStudent = studentRepository
+                .findByIdAndDeletedIsFalse(id)
+                .orElseThrow(()->new ResourceNotFoundException("Student with id " + id + " not found to update"));
 
-        studentToSave.setName(StudentReq.getName());
-        studentToSave.setRollno(StudentReq.getRollno());
-        studentToSave.setSubject(StudentReq.getSubject());
-        studentToSave.setAge(StudentReq.getAge());
-        // then save it again
-        studentToSave.setDeleted(false);
-        studentToSave.setUpdatedAt(LocalDateTime.now());
-        Student savedStudent = studentRepository.save(studentToSave);
+        // Update the student's fields using values from the request DTO.
+        existingStudent.setName(StudentReq.getName());
+        existingStudent.setRollno(StudentReq.getRollno());
+        existingStudent.setSubject(StudentReq.getSubject());
+        existingStudent.setAge(StudentReq.getAge());
+
+        // Ensure the student is marked as not deleted.
+        existingStudent.setDeleted(false);
+
+        // Update the timestamp to record when the student was last modified.
+        existingStudent.setUpdatedAt(LocalDateTime.now());
+
+        // Save the updated Student entity to the database.
+        Student savedStudent = studentRepository.save(existingStudent);
+
+        // Convert the saved entity into an update response DTO and return it.
         return mapToUpdateDto(savedStudent);
-
     }
-    //delete * from student where id
-    public Boolean deleteStudent(Long id)
+
+    // Permanently deletes a student from the database using their ID.
+    public void deleteStudent(Long id)
     {
-        // calls studentRepository existsById(id) method to check if the id specific Student is present
-        Boolean isStudent = studentRepository.existsById(id);
-        if (!isStudent)
-            return false;
-        // then delete
-        studentRepository.deleteById(id);
-        return true;
+        // Find the student by ID.
+        // If no student is found, throw ResourceNotFoundException.
+        Student studentToBeDeleted = studentRepository
+                .findById(id)
+                .orElseThrow(()->new ResourceNotFoundException("Student with id " + id + " not found to delete"));
+
+        // Permanently delete the retrieved Student entity.
+        studentRepository.delete(studentToBeDeleted);
     }
 
-
-    //softdelete * from Student where id
-    public Boolean deleteStudentSoftly(Long id)
+    // Soft-deletes a student by setting their deleted field to true.
+    // The student record remains in the database.
+    public void deleteStudentSoftly(Long id)
     {
-        // first we will get the student with id and whose Deleted = false;
-        Optional<Student> existingStudent = studentRepository.findByIdAndDeletedIsFalse(id);
-        // check if its empty
-        if(existingStudent.isEmpty())
-        {
-            return null;
-        }
-        //else, we will get it and save the student into studentToSave
-        Student studentToSave = existingStudent.get();
-        //now we change the setDelete to true(basically soft delete)
-        studentToSave.setDeleted(true);
-        //and save
-        studentRepository.save(studentToSave);
+        // Find the student by ID, excluding students already soft-deleted.
+        // If no matching student is found, throw ResourceNotFoundException.
+        Student studentToBeDeleted = studentRepository
+                .findByIdAndDeletedIsFalse(id)
+                .orElseThrow(()-> new ResourceNotFoundException("Student with id " + id + " not found to soft delete"));;
 
-        return true;
+        // Mark the student as soft-deleted.
+        studentToBeDeleted.setDeleted(true);
+
+        // Save the updated entity so the deleted status is persisted.
+        studentRepository.save(studentToBeDeleted);
     }
 
+    // Converts a CreateStudentRequestDto into a Student entity.
     private Student mapToEntity(CreateStudentRequestDto studentReqDto)
     {
+        // Create a new Student entity.
         Student student  = new Student();
 
+        // Copy the request DTO values into the entity.
         student.setName(studentReqDto.getName());
         student.setAge(studentReqDto.getAge());
         student.setEmail(studentReqDto.getEmail());
         student.setRollno(studentReqDto.getRollno());
         student.setSubject(studentReqDto.getSubject());
 
+        // Set the creation and last-updated timestamps.
+        student.setCreatedAt(LocalDateTime.now());
+        student.setUpdatedAt(LocalDateTime.now());
 
-
+        // Mark the new student as not deleted.
         student.setDeleted(false);
+
+        // Return the populated Student entity.
         return student;
     }
 
+    // Converts a Student entity into a CreateStudentResponseDto.
     private CreateStudentResponseDto mapToDto(Student student)
     {
+        // Create a response DTO.
         CreateStudentResponseDto responseDto = new CreateStudentResponseDto();
 
+        // Copy the entity's data into the response DTO.
         responseDto.setId(student.getId());
         responseDto.setName(student.getName());
         responseDto.setAge(student.getAge());
         responseDto.setEmail(student.getEmail());
         responseDto.setRollno(student.getRollno());
         responseDto.setSubject(student.getSubject());
+
+        // Set the response message and timestamps.
         responseDto.setMessage("Student saved Successfully");
         responseDto.setCreatedAt(student.getCreatedAt());
         responseDto.setUpdatedAt((student.getUpdatedAt()));
 
+        // Return the populated response DTO.
         return responseDto;
     }
 
+    // Converts a Student entity into an UpdateStudentResponseDto.
     private UpdateStudentResponseDto mapToUpdateDto(Student student)
     {
+        // Create an update response DTO.
         UpdateStudentResponseDto responseDto = new UpdateStudentResponseDto();
 
+        // Copy the entity's data into the response DTO.
         responseDto.setId(student.getId());
         responseDto.setName(student.getName());
         responseDto.setAge(student.getAge());
         responseDto.setEmail(student.getEmail());
         responseDto.setRollno(student.getRollno());
         responseDto.setSubject(student.getSubject());
+
+        // Set the response message and last-updated timestamp.
         responseDto.setMessage("Student saved Successfully");
         responseDto.setUpdatedAt((student.getUpdatedAt()));
 
+        // Return the populated update response DTO.
         return responseDto;
+    }
+
+    // Checks whether a student with the given email already exists.
+    private boolean emailExists(Student student)
+    {
+        // existsByEmail() is a custom Spring Data JPA repository method.
+        // It returns true if a student with this email exists; otherwise, false.
+        return studentRepository.existsByEmail(student.getEmail());
     }
 }
