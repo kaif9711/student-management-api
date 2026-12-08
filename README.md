@@ -1,66 +1,145 @@
 # Student Management API
 
-A RESTful Student Management API built with **Java** and **Spring Boot**. It supports creating, retrieving, updating, and deleting student records using a layered architecture and Spring Data JPA.
+A RESTful **Student Management API** built with **Java 21** and **Spring Boot 4**. It provides CRUD operations for student records and is structured to demonstrate:
+
+- A clean **Controller → Service → Repository** layered architecture
+- The **DTO pattern** (separate request/response objects instead of exposing the entity)
+- **Bean Validation** on incoming requests
+- **Centralized exception handling** with consistent JSON error responses
+- **Soft delete** alongside permanent (hard) delete
+
+---
 
 ## Features
 
-- Create a student record
-- Retrieve a student by ID
-- Retrieve all active student records
-- Update student details
-- Permanently delete a student record
-- Soft-delete a student record
-- Use request and response DTOs to structure API data
-- Validate selected fields when creating a student
-- Track creation and update timestamps
+- Create a student (with field validation and duplicate-email check)
+- Get a student by ID
+- List all active (non-soft-deleted) students
+- Update a student's details
+- Permanently delete a student
+- Soft-delete a student (record is kept, flagged as `deleted`)
+- Automatic `createdAt` / `updatedAt` timestamps
+- Uniform error responses for 400, 404, 409 and 500
 
 ## Tech Stack
 
-- Java
-- Spring Boot
-- Spring MVC
-- Spring Data JPA
-- Jakarta Validation
-- MySQL *(configure your database as required)*
+| Technology | Purpose |
+|---|---|
+| Java 21 | Language |
+| Spring Boot 4.1.2 | Application framework |
+| Spring Web MVC | REST endpoints |
+| Spring Data JPA / Hibernate | Persistence |
+| Jakarta Bean Validation | Request validation |
+| MySQL | Database |
+| Maven (wrapper included) | Build tool |
 
 ## Project Structure
 
 ```text
 src/main/java/com/example/crudSpringCoreDemo/
+├── CrudSpringCoreDemoApplication.java      # Application entry point
 ├── controller/
-│   └── StudentController.java
+│   └── StudentController.java              # REST endpoints
 ├── service/
-│   └── StudentService.java
+│   └── StudentService.java                 # Business logic + DTO/entity mapping
 ├── repository/
-│   └── StudentRepository.java
+│   └── StudentRepository.java              # Spring Data JPA repository
 ├── entity/
-│   └── Student.java
-└── dto/
-    ├── CreateStudentRequestDto.java
-    ├── CreateStudentResponseDto.java
-    ├── UpdateStudentRequestDto.java
-    └── UpdateStudentResponseDto.java
+│   └── Student.java                        # JPA entity
+├── dto/
+│   ├── CreateStudentRequestDto.java        # Create request (validated)
+│   ├── CreateStudentResponseDto.java       # Create / get response
+│   ├── UpdateStudentRequestDto.java        # Update request
+│   ├── UpdateStudentResponseDto.java       # Update response
+│   ├── ExceptionResponseDto.java           # Standard error body
+│   └── ValidationExceptionResponseDto.java # Validation error body
+└── exception/
+    ├── GlobalExceptionHandler.java         # @RestControllerAdvice
+    ├── ResourceNotFoundException.java      # → 404
+    └── DuplicateResourceException.java     # → 409
 ```
 
-## API Endpoints
+## Getting Started
 
-Base path: `/api/student`
+### Prerequisites
 
-| Method | Endpoint | Description |
-|---|---|---|
-| `POST` | `/api/student/create` | Create a student |
-| `GET` | `/api/student/get?id={id}` | Retrieve a student by ID |
-| `GET` | `/api/student/getAll` | Retrieve all active students |
-| `PUT` | `/api/student/update?id={id}` | Update a student |
-| `DELETE` | `/api/student/delete?id={id}` | Permanently delete a student |
-| `PATCH` | `/api/student/delete-soft?id={id}` | Soft-delete a student |
+- JDK 21+
+- MySQL 8+ running locally (or reachable over the network)
 
-### Create a Student
+### 1. Clone the repository
 
-**Request**
+```bash
+git clone https://github.com/kaif9711/student-management-api.git
+cd student-management-api
+```
+
+### 2. Create the database
+
+```sql
+CREATE DATABASE student_db;
+```
+
+Tables are created automatically by Hibernate (`spring.jpa.hibernate.ddl-auto=update`).
+
+### 3. Set the database environment variables
+
+The app reads its database connection from environment variables, so no credentials are stored in the repo.
+
+| Variable | Example |
+|---|---|
+| `DB_URL` | `jdbc:mysql://localhost:3306/student_db` |
+| `DB_USERNAME` | `root` |
+| `DB_PASSWORD` | `your_password` |
+
+**Windows (PowerShell)**
+
+```powershell
+$env:DB_URL = "jdbc:mysql://localhost:3306/student_db"
+$env:DB_USERNAME = "root"
+$env:DB_PASSWORD = "your_password"
+```
+
+**macOS / Linux**
+
+```bash
+export DB_URL=jdbc:mysql://localhost:3306/student_db
+export DB_USERNAME=root
+export DB_PASSWORD=your_password
+```
+
+> In IntelliJ IDEA you can instead set these under **Run → Edit Configurations → Environment variables**.
+
+### 4. Run the application
+
+```bash
+# macOS / Linux
+./mvnw spring-boot:run
+
+# Windows
+mvnw.cmd spring-boot:run
+```
+
+The API starts on **http://localhost:8080**.
+
+---
+
+## API Reference
+
+Base URL: `http://localhost:8080/api/student`
+
+| Method | Endpoint | Description | Success |
+|---|---|---|---|
+| `POST` | `/api/student` | Create a student | `201 Created` |
+| `GET` | `/api/student/{id}` | Get a student by ID | `200 OK` |
+| `GET` | `/api/student` | List all active students | `200 OK` |
+| `PUT` | `/api/student?id={id}` | Update a student | `200 OK` |
+| `DELETE` | `/api/student?id={id}` | Permanently delete a student | `204 No Content` |
+| `PATCH` | `/api/student/delete-soft?id={id}` | Soft-delete a student | `204 No Content` |
+
+### Create a student
 
 ```http
-POST /api/student/create
+POST /api/student
 Content-Type: application/json
 ```
 
@@ -74,28 +153,54 @@ Content-Type: application/json
 }
 ```
 
-The create request validates the name, age, email, roll number, and subject. The name must be 2–50 characters, the age must be at least 18, and the email must be valid.
+**Validation rules**
 
-### Get a Student by ID
+| Field | Rule |
+|---|---|
+| `name` | Required, 2–50 characters |
+| `age` | Required, minimum 18 |
+| `email` | Required, valid email format, must be unique |
+| `rollno` | Required |
+| `subject` | Required |
 
-```http
-GET /api/student/get?id=1
+**Response — `201 Created`**
+
+```json
+{
+  "id": 1,
+  "name": "Aarav Sharma",
+  "age": 20,
+  "email": "aarav@example.com",
+  "rollno": 101,
+  "subject": "Computer Science",
+  "message": "Student saved Successfully",
+  "createdAt": "2026-12-08T10:15:30.123",
+  "updatedAt": "2026-12-08T10:15:30.123"
+}
 ```
 
-Returns the student if found and not soft-deleted. Returns `404 Not Found` if no matching active student exists.
+Returns `409 Conflict` if a student with the same email already exists.
 
-### Get All Students
+### Get a student by ID
 
 ```http
-GET /api/student/getAll
+GET /api/student/1
 ```
 
-Returns a list of active students. Returns `404 Not Found` if the list is empty.
+Returns the student, or `404 Not Found` if no student with that ID exists.
 
-### Update a Student
+### List all students
 
 ```http
-PUT /api/student/update?id=1
+GET /api/student
+```
+
+Returns an array of all students that have **not** been soft-deleted (an empty array if there are none).
+
+### Update a student
+
+```http
+PUT /api/student?id=1
 Content-Type: application/json
 ```
 
@@ -108,71 +213,91 @@ Content-Type: application/json
 }
 ```
 
-Updates the student’s name, age, roll number, and subject. Returns `404 Not Found` if the student does not exist or has been soft-deleted.
+Updates `name`, `age`, `rollno` and `subject` (email cannot be changed) and refreshes `updatedAt`.
+Returns `404 Not Found` if the student doesn't exist or has been soft-deleted.
 
-### Permanently Delete a Student
+### Delete a student (permanent)
 
 ```http
-DELETE /api/student/delete?id=1
+DELETE /api/student?id=1
 ```
 
-Permanently removes the student record from the database.
+Removes the record from the database. Returns `404 Not Found` if the student doesn't exist.
 
-### Soft-Delete a Student
+### Soft-delete a student
 
 ```http
 PATCH /api/student/delete-soft?id=1
 ```
 
-Marks the student as deleted instead of removing the database record. Soft-deleted students are excluded from the get-by-ID and get-all operations.
+Sets the student's `deleted` flag to `true`. The record stays in the database but is excluded from the list endpoint and can no longer be updated.
+Returns `404 Not Found` if the student doesn't exist or is already soft-deleted.
+
+---
+
+## Error Responses
+
+All errors are handled by `GlobalExceptionHandler` and return a consistent JSON body.
+
+**Standard error (404 / 409 / 500)**
+
+```json
+{
+  "timestamp": "2026-12-08T10:20:00.456",
+  "statusCode": 404,
+  "error": "Not Found",
+  "message": "Student with id 99 not found ",
+  "path": "/api/student/99"
+}
+```
+
+**Validation error (400)**
+
+```json
+{
+  "timestamp": "2026-12-08T10:21:00.789",
+  "statusCode": 400,
+  "error": "Bad Request",
+  "message": "Validation failed for argument ...",
+  "path": "/api/student",
+  "fieldErrors": {
+    "age": "Student must be atleast 18 y/o",
+    "email": "Student email must be valid"
+  }
+}
+```
+
+| Status | When |
+|---|---|
+| `400 Bad Request` | Request body fails validation |
+| `404 Not Found` | Student with the given ID doesn't exist |
+| `409 Conflict` | Email already registered |
+| `500 Internal Server Error` | Any other unexpected error |
 
 ## Data Model
 
-The `Student` entity contains:
-
-| Field | Description |
-|---|---|
-| `id` | Auto-generated primary key |
-| `name` | Student name |
-| `age` | Student age |
-| `email` | Student email address |
-| `rollno` | Student roll number |
-| `subject` | Student subject |
-| `deleted` | Indicates whether the record is soft-deleted |
-| `createdAt` | Record creation timestamp |
-| `updatedAt` | Last update timestamp |
-
-## Architecture
-
-The application follows a Controller–Service–Repository structure:
-
-- **Controller:** Defines REST endpoints and handles HTTP requests and responses.
-- **Service:** Contains the student-management logic and maps between entities and DTOs.
-- **Repository:** Uses Spring Data JPA to perform database operations.
-- **Entity:** Represents the student record stored in the database.
-- **DTOs:** Separate incoming request data from API response data.
-
-## Running the Project
-
-1. Clone the repository:
-
-   ```bash
-   git clone https://github.com/kaif9711/student-management-api.git
-   cd student-management-api
-   ```
-
-2. Configure your database connection in `src/main/resources/application.properties`. Use your own database name, username, and password.
-
-3. Ensure the required database and tables are configured for the project’s JPA settings.
-
-4. Run the application from your IDE, or use the Maven wrapper if it is included in the repository.
-
-5. Send requests to the endpoints listed above using Postman or another API client.
+| Field | Type | Description |
+|---|---|---|
+| `id` | `Long` | Auto-generated primary key |
+| `name` | `String` | Student name |
+| `age` | `int` | Student age |
+| `email` | `String` | Student email (unique per student) |
+| `rollno` | `int` | Roll number |
+| `subject` | `String` | Subject |
+| `deleted` | `boolean` | `true` if soft-deleted |
+| `createdAt` | `LocalDateTime` | When the record was created |
+| `updatedAt` | `LocalDateTime` | When the record was last updated |
 
 ## Future Improvements
 
-- Add validation to update requests
-- Improve consistent error responses
-- Add API documentation with Swagger/OpenAPI
-- Add automated tests
+- Add validation (`@Valid`) to update requests
+- Exclude soft-deleted students from get-by-ID
+- Return `400` instead of `500` for malformed JSON and `404` for unknown routes
+- Add a database-level unique constraint on `email`
+- Add pagination and sorting to the list endpoint
+- Add Swagger / OpenAPI documentation
+- Add unit and integration tests
 
+## Author
+
+**Mohammad Kaif** — [GitHub @kaif9711](https://github.com/kaif9711)
